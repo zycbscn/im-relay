@@ -1,0 +1,21 @@
+server:
+  base_url: http://127.0.0.1:8010
+  token: dev-agent-token
+  timeout: 15
+identity:
+  agent_id: agent-local
+  client_id: client-local
+  account_id: ''
+  version: 0.1.0
+channel:
+  type: wework
+  wework:
+    install_path: C:\WXWork\WXWork.exe
+    version: 4.0.8.6027
+    smart: true
+    wait_login_seconds: 45
+    warmup_seconds: 2
+claim_interval: 2.0
+lease_seconds: 60
+execution_lease_seconds: 120
+heartbeat_seconds: 30

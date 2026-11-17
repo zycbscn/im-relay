@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv*/
+venv/
+.pytest_cache/
+
+# 数据
+server/data/
+agent/data/
+*.db
+*.sqlite3
+*.log
+
+# 前端
+web/node_modules/
+web/dist/
+web/.vite/
+
+# 桌面版
+desktop/.venv/
+desktop/build/
+desktop/dist/
+desktop/*.spec
+desktop/desktop.log
+
+# 环境与密钥
+.env
+.env.local
+*.local
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

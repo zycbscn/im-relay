@@ -1,0 +1,6 @@
+requests==2.32.3
+websockets==14.1
+PyYAML==6.0.2
+
+# channel: wework requires ntwork (matching WeCom client version)
+# ntwork==0.1.3

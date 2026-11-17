@@ -1,0 +1,15 @@
+[Unit]
+Description=IM Relay Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/im-relay/server
+Environment=IM_RELAY_AGENT_TOKEN=change-me
+Environment=IM_RELAY_ADMIN_TOKEN=change-me
+ExecStart=/opt/im-relay/server/.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8010
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
