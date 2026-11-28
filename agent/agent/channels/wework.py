@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -76,7 +77,19 @@ class WeworkChannel(ChannelAdapter):
             self.wework = None
 
         instance = library.WeWork()
-        instance.open(self.config.smart)
+        target_pid = self._find_wework_pid()
+        if target_pid:
+            attached = instance.attach(target_pid)
+            logger.info(
+                "attach wework pid=%s result=%s (picked largest memory)",
+                target_pid,
+                attached,
+            )
+            if not attached:
+                logger.warning("attach failed, fallback to open(smart)")
+                instance.open(self.config.smart)
+        else:
+            instance.open(self.config.smart)
 
         deadline = time.time() + max(15, self.config.wait_login_seconds)
         info: dict[str, Any] = {}
@@ -119,6 +132,27 @@ class WeworkChannel(ChannelAdapter):
         if self.config.warmup_seconds:
             time.sleep(self.config.warmup_seconds)
         logger.info("wework attached pid=%s user=%s", self._pid, info.get("username"))
+
+    @staticmethod
+    def _find_wework_pid() -> int:
+        """选择内存最大的企业微信进程（主进程），避免注入到残留空壳进程。"""
+        script = (
+            "Get-Process -Name WXWork -ErrorAction SilentlyContinue | "
+            "Sort-Object -Property WorkingSet64 -Descending | "
+            "Select-Object -First 1 -ExpandProperty Id"
+        )
+        try:
+            completed = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            digits = "".join(ch for ch in (completed.stdout or "").strip() if ch.isdigit())
+            return int(digits) if digits else 0
+        except Exception:
+            logger.warning("find wework pid failed", exc_info=True)
+            return 0
 
     def _start_watchdog(self) -> None:
         if self._watchdog_thread and self._watchdog_thread.is_alive():
