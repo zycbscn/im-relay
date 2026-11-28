@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import signal
+import subprocess
 import sys
 import time
 
@@ -17,6 +18,7 @@ from .runner import AgentRunner
 
 logger = logging.getLogger("im-relay-agent")
 _exit_reason = ""
+MAX_START_ATTEMPTS = 30
 
 
 def _record_exit(reason: str) -> None:
@@ -33,13 +35,25 @@ def _handle_uncaught(exc_type, exc_value, tb) -> None:
     sys.__excepthook__(exc_type, exc_value, tb)
 
 
-def _exec_restart(reason: str) -> None:
+def _spawn_replacement(reason: str) -> bool:
+    """启动接替进程并立即退出本进程（避免 execv 在 Windows 上残留旧进程）。"""
     python = sys.executable
     argv = [python, "-m", "agent.main"] + sys.argv[1:]
     os.environ["IM_RELAY_AGENT_START_REASON"] = reason
     _record_exit(f"restart:{reason}")
-    logger.warning("restarting agent process: reason=%s argv=%s", reason, argv)
-    os.execv(python, argv)
+    try:
+        creation = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        subprocess.Popen(
+            argv,
+            cwd=os.getcwd(),
+            creationflags=creation,
+            close_fds=False,
+        )
+        logger.warning("spawned replacement agent process: reason=%s", reason)
+        return True
+    except Exception:
+        logger.exception("spawn replacement failed")
+        return False
 
 
 def build_channel(config):
@@ -67,14 +81,27 @@ def main() -> int:
     config = load_config(args.config)
     channel = build_channel(config)
 
+    attempts = 0
     while True:
         try:
             channel.start()
             break
         except Exception:
-            logger.exception("channel start failed, retry in 20s")
-            time.sleep(20)
-            _exec_restart("start_failed_retry")
+            attempts += 1
+            delay = min(60, 15 * attempts)
+            logger.exception(
+                "channel start failed (%s/%s), retry in %ss",
+                attempts,
+                MAX_START_ATTEMPTS,
+                delay,
+            )
+            if attempts >= MAX_START_ATTEMPTS:
+                logger.error("channel start failed too many times, stop retrying")
+                _record_exit("start_failed_giveup")
+                return 1
+            time.sleep(delay)
+            _spawn_replacement("start_failed_retry")
+            os._exit(0)
 
     runner = AgentRunner(config, channel)
 

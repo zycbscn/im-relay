@@ -175,10 +175,14 @@ class WeworkChannel(ChannelAdapter):
         lifecycle.write_state(f"restart:{reason}")
         logger.warning("restarting agent process to reinitialize ntwork: %s", trigger)
         try:
-            os.execv(python, argv)
+            creation = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            subprocess.Popen(
+                argv, cwd=os.getcwd(), creationflags=creation, close_fds=False
+            )
+            logger.warning("spawned replacement agent process: %s", trigger)
         except Exception:
-            logger.exception("execv failed, exiting for external supervisor")
-            os._exit(3)
+            logger.exception("spawn replacement failed")
+        os._exit(0)
 
     def stop(self) -> None:
         self._watchdog_stop.set()
