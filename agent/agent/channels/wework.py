@@ -208,10 +208,19 @@ class WeworkChannel(ChannelAdapter):
         os.environ["IM_RELAY_AGENT_START_REASON"] = trigger
         lifecycle.write_state(f"restart:{reason}")
         logger.warning("restarting agent process to reinitialize ntwork: %s", trigger)
+        os.environ["IM_RELAY_AGENT_REPLACE_PID"] = str(os.getpid())
         try:
             creation = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            log_path = lifecycle.BASE_DIR / "data" / "agent.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            stream = open(log_path, "a", encoding="utf-8", errors="replace")
             subprocess.Popen(
-                argv, cwd=os.getcwd(), creationflags=creation, close_fds=False
+                argv,
+                cwd=os.getcwd(),
+                creationflags=creation,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                close_fds=False,
             )
             logger.warning("spawned replacement agent process: %s", trigger)
         except Exception:

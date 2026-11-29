@@ -40,13 +40,19 @@ def _spawn_replacement(reason: str) -> bool:
     python = sys.executable
     argv = [python, "-m", "agent.main"] + sys.argv[1:]
     os.environ["IM_RELAY_AGENT_START_REASON"] = reason
+    os.environ["IM_RELAY_AGENT_REPLACE_PID"] = str(os.getpid())
     _record_exit(f"restart:{reason}")
     try:
         creation = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        log_path = lifecycle.BASE_DIR / "data" / "agent.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        stream = open(log_path, "a", encoding="utf-8", errors="replace")
         subprocess.Popen(
             argv,
             cwd=os.getcwd(),
             creationflags=creation,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
             close_fds=False,
         )
         logger.warning("spawned replacement agent process: reason=%s", reason)
@@ -54,6 +60,26 @@ def _spawn_replacement(reason: str) -> bool:
     except Exception:
         logger.exception("spawn replacement failed")
         return False
+
+
+def _kill_replaced_process() -> None:
+    """接替进程负责清掉上一位（旧进程可能卡在 C 扩展里退不掉）。"""
+    value = os.environ.get("IM_RELAY_AGENT_REPLACE_PID", "")
+    os.environ.pop("IM_RELAY_AGENT_REPLACE_PID", None)
+    if not value.isdigit():
+        return
+    pid = int(value)
+    if pid <= 0 or pid == os.getpid():
+        return
+    try:
+        subprocess.run(
+            ["taskkill", "/F", "/PID", str(pid)],
+            capture_output=True,
+            timeout=10,
+        )
+        logger.warning("terminated replaced agent process pid=%s", pid)
+    except Exception:
+        logger.warning("terminate replaced process failed: pid=%s", pid, exc_info=True)
 
 
 def build_channel(config):
@@ -74,6 +100,7 @@ def main() -> int:
     )
     sys.excepthook = _handle_uncaught
     atexit.register(lambda: _record_exit("normal_exit"))
+    _kill_replaced_process()
 
     context = lifecycle.start_context()
     logger.warning("agent process started: %s", json.dumps(context, ensure_ascii=False))
