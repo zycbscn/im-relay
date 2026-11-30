@@ -63,43 +63,24 @@ def _spawn_replacement(reason: str) -> bool:
 
 
 def _is_process_alive(pid: int) -> bool:
-    import ctypes
-
     if pid <= 0:
         return False
-    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-    STILL_ACTIVE = 259
-    handle = ctypes.windll.kernel32.OpenProcess(
-        PROCESS_QUERY_LIMITED_INFORMATION, False, pid
-    )
-    if not handle:
-        return False
     try:
-        code = ctypes.c_ulong()
-        if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-            return code.value == STILL_ACTIVE
+        completed = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        return str(pid) in (completed.stdout or "")
+    except Exception:
         return False
-    finally:
-        ctypes.windll.kernel32.CloseHandle(handle)
 
 
 def _force_kill(pid: int) -> bool:
-    """强制结束进程：TerminateProcess + PowerShell 兜底，并确认真的退出。"""
-    import ctypes
-
+    """强制结束进程：PowerShell .Kill() + taskkill 兜底，并确认真的退出。"""
     if not _is_process_alive(pid):
         return True
-    PROCESS_TERMINATE = 0x0001
-    handle = ctypes.windll.kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
-    if handle:
-        try:
-            ctypes.windll.kernel32.TerminateProcess(handle, 1)
-        finally:
-            ctypes.windll.kernel32.CloseHandle(handle)
-    for _ in range(12):
-        time.sleep(0.25)
-        if not _is_process_alive(pid):
-            return True
     try:
         subprocess.run(
             [
@@ -107,14 +88,26 @@ def _force_kill(pid: int) -> bool:
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                f"(Get-Process -Id {pid} -ErrorAction SilentlyContinue).Kill()",
+                f"$p=Get-Process -Id {pid} -ErrorAction SilentlyContinue; "
+                f"if($p){{$p.Kill(); $p.WaitForExit(5000)}}",
             ],
             capture_output=True,
-            timeout=15,
+            timeout=20,
         )
     except Exception:
         pass
-    time.sleep(1)
+    time.sleep(0.5)
+    if not _is_process_alive(pid):
+        return True
+    try:
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(pid)],
+            capture_output=True,
+            timeout=10,
+        )
+    except Exception:
+        pass
+    time.sleep(0.5)
     return not _is_process_alive(pid)
 
 
