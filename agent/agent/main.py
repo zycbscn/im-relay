@@ -62,6 +62,62 @@ def _spawn_replacement(reason: str) -> bool:
         return False
 
 
+def _is_process_alive(pid: int) -> bool:
+    import ctypes
+
+    if pid <= 0:
+        return False
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    handle = ctypes.windll.kernel32.OpenProcess(
+        PROCESS_QUERY_LIMITED_INFORMATION, False, pid
+    )
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return code.value == STILL_ACTIVE
+        return False
+    finally:
+        ctypes.windll.kernel32.CloseHandle(handle)
+
+
+def _force_kill(pid: int) -> bool:
+    """强制结束进程：TerminateProcess + PowerShell 兜底，并确认真的退出。"""
+    import ctypes
+
+    if not _is_process_alive(pid):
+        return True
+    PROCESS_TERMINATE = 0x0001
+    handle = ctypes.windll.kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
+    if handle:
+        try:
+            ctypes.windll.kernel32.TerminateProcess(handle, 1)
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    for _ in range(12):
+        time.sleep(0.25)
+        if not _is_process_alive(pid):
+            return True
+    try:
+        subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                f"(Get-Process -Id {pid} -ErrorAction SilentlyContinue).Kill()",
+            ],
+            capture_output=True,
+            timeout=15,
+        )
+    except Exception:
+        pass
+    time.sleep(1)
+    return not _is_process_alive(pid)
+
+
 def _kill_replaced_process() -> None:
     """接替进程负责清掉上一位（旧进程可能卡在 C 扩展里退不掉）。"""
     value = os.environ.get("IM_RELAY_AGENT_REPLACE_PID", "")
@@ -71,15 +127,10 @@ def _kill_replaced_process() -> None:
     pid = int(value)
     if pid <= 0 or pid == os.getpid():
         return
-    try:
-        subprocess.run(
-            ["taskkill", "/F", "/PID", str(pid)],
-            capture_output=True,
-            timeout=10,
-        )
+    if _force_kill(pid):
         logger.warning("terminated replaced agent process pid=%s", pid)
-    except Exception:
-        logger.warning("terminate replaced process failed: pid=%s", pid, exc_info=True)
+    else:
+        logger.error("failed to terminate replaced agent process pid=%s", pid)
 
 
 def build_channel(config):
