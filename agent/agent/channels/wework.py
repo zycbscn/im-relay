@@ -321,9 +321,13 @@ class WeworkChannel(ChannelAdapter):
                     lambda page, size: self.wework.get_rooms(page_num=page, page_size=size)
                 )
             except Exception:
+                logger.warning(
+                    "collect rooms attempt %s failed", attempt + 1, exc_info=True
+                )
                 rooms = []
             if rooms:
                 return rooms
+            logger.info("collect rooms attempt %s returned empty", attempt + 1)
             time.sleep(1.5 + attempt)
         return []
 
