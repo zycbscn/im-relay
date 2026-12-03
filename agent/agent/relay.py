@@ -201,9 +201,11 @@ class RelayClient:
                             message = json.loads(raw)
                         except (TypeError, ValueError):
                             continue
-                        if message.get("type") == "delivery_available":
-                            on_event(message)
-                        elif message.get("type") == "delivery_updated":
+                        if message.get("type") in (
+                            "delivery_available",
+                            "delivery_updated",
+                            "refresh_directory",
+                        ):
                             on_event(message)
             except Exception:
                 pass

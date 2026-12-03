@@ -53,6 +53,20 @@ def agent_stop() -> dict:
     return agent_control.stop()
 
 
+@router.post("/agent/refresh-directory")
+async def agent_refresh_directory() -> dict:
+    from ..ws_manager import manager
+
+    config = agent_control.read_config()
+    identity = config.get("identity", {})
+    client_uid = (
+        f"{identity.get('agent_id', 'agent-local')}:"
+        f"{identity.get('client_id', 'client-local')}"
+    )
+    sent = await manager.send(client_uid, {"type": "refresh_directory"})
+    return {"sent": sent, "client_uid": client_uid}
+
+
 @router.post("/agent/restart")
 def agent_restart() -> dict:
     try:
