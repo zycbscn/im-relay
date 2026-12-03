@@ -93,8 +93,13 @@ async def receive_inbound(payload: InboundIn, session: Session = Depends(get_db)
     if not _should_reply(client, payload):
         return {"stored": True, "replied": False}
 
+    from ..models import TeamBinding
+
+    binding = session.get(TeamBinding, payload.conversation_id)
+    team_code = binding.team_code if binding is not None else "default"
+
     result = await asyncio.to_thread(
-        taskbot.handle_command, payload.content, payload.sender_name
+        taskbot.handle_command, payload.content, payload.sender_name, team_code
     )
     record.command = result.command
     record.reply = result.reply
@@ -234,6 +239,48 @@ def list_inbound(
         for item in session.scalars(query).all()
     ]
     return {"items": items}
+
+
+@admin_router.get("/team-groups")
+def list_team_groups(session: Session = Depends(get_db)) -> dict:
+    from ..models import Conversation, TeamBinding
+
+    bindings = {
+        item.conversation_id: item.team_code
+        for item in session.scalars(select(TeamBinding)).all()
+    }
+    groups = session.scalars(
+        select(Conversation).where(Conversation.conversation_type == "group")
+    ).all()
+    return {
+        "items": [
+            {
+                "conversation_id": group.conversation_id,
+                "conversation_name": group.conversation_name,
+                "client_uid": group.client_uid,
+                "team_code": bindings.get(group.conversation_id, "default"),
+            }
+            for group in groups
+        ]
+    }
+
+
+@admin_router.put("/team-groups")
+def update_team_group(body: dict, session: Session = Depends(get_db)) -> dict:
+    from ..models import TeamBinding
+
+    conversation_id = str(body.get("conversation_id") or "").strip()
+    team_code = str(body.get("team_code") or "default").strip()
+    if not conversation_id:
+        raise HTTPException(status_code=400, detail="conversation_id_required")
+    binding = session.get(TeamBinding, conversation_id)
+    if binding is None:
+        binding = TeamBinding(conversation_id=conversation_id, team_code=team_code)
+        session.add(binding)
+    else:
+        binding.team_code = team_code
+    session.flush()
+    return {"conversation_id": conversation_id, "team_code": team_code}
 
 
 @admin_router.post("/inbound/simulate")

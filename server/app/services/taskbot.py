@@ -246,7 +246,7 @@ def statistics_text(month: str = "") -> str:
     return "\n".join(lines)
 
 
-def _run_command_script(text: str, sender: str = "") -> dict[str, Any] | None:
+def _run_command_script(text: str, sender: str = "", team_code: str = "default") -> dict[str, Any] | None:
     script = TASKBOT_DIR / "tools" / "handle_command.py"
     if not TASKBOT_PYTHON.exists() or not script.exists():
         return None
@@ -264,6 +264,8 @@ def _run_command_script(text: str, sender: str = "") -> dict[str, Any] | None:
         ]
         if sender:
             command.extend(["--sender", sender])
+        if team_code:
+            command.extend(["--team", team_code])
         try:
             completed = subprocess.run(
                 command,
@@ -283,8 +285,10 @@ def _run_command_script(text: str, sender: str = "") -> dict[str, Any] | None:
             return None
 
 
-def handle_command(text: str, sender: str = "") -> CommandResult:
-    payload = _run_command_script(text, sender)
+def handle_command(
+    text: str, sender: str = "", team_code: str = "default"
+) -> CommandResult:
+    payload = _run_command_script(text, sender, team_code)
     if payload is None:
         return CommandResult("", "任务系统暂不可用，请稍后重试。", "taskbot_unavailable")
     action = str(payload.get("action") or "")

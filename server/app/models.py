@@ -145,3 +145,10 @@ class ConversationMember(Base):
     user_id: Mapped[str] = mapped_column(String(128), default="")
     name: Mapped[str] = mapped_column(String(128), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+class TeamBinding(Base):
+    __tablename__ = "team_bindings"
+
+    conversation_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    team_code: Mapped[str] = mapped_column(String(32), default="default", index=True)
+    client_uid: Mapped[str] = mapped_column(String(128), default="", index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
