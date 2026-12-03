@@ -82,7 +82,20 @@ class AgentRunner:
 
     def run_forever(self) -> None:
         self._stop.clear()
+        last_sync = time.time()
         while not self._stop.is_set():
+            if time.time() - last_sync > 300:
+                try:
+                    directory = self.channel.directory()
+                    self.relay.sync_directory(directory)
+                    logger.info(
+                        "directory refreshed: %d groups, %d conversations",
+                        len(directory.get("groups", [])),
+                        len(directory.get("conversations", [])),
+                    )
+                except Exception:
+                    logger.warning("directory refresh failed", exc_info=True)
+                last_sync = time.time()
             if STOP_FILE.exists():
                 try:
                     STOP_FILE.unlink()
