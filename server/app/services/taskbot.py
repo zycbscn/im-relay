@@ -332,6 +332,11 @@ def handle_command(
         file_name=file_name,
         followup_image=followup_bytes,
         followup_name=followup_name,
+        at_names=[
+            str(name).strip()
+            for name in (payload.get("at_names") or [])
+            if str(name).strip()
+        ],
     )
 
 
