@@ -151,7 +151,11 @@ async def receive_inbound(payload: InboundIn, session: Session = Depends(get_db)
         record.reply = f"{result.reply or '任务明细'}（文件 {media_id}）"
     else:
         text = result.reply
-        if payload.sender_name and payload.conversation_type == "group":
+        if (
+            payload.sender_name
+            and payload.conversation_type == "group"
+            and result.command not in ("done_pending", "approve", "reject")
+        ):
             text = f"@{payload.sender_name} {text}"
         action = {
             "type": "send_text",
