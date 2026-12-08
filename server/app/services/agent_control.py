@@ -19,6 +19,9 @@ LOG_FILE = DATA_DIR / "agent.log"
 STOP_FILE = DATA_DIR / "stop.flag"
 def _default_python() -> Path:
     candidates = [
+        Path(
+            r"C:\Users\zycbs\AppData\Local\YunshuChat\versions\0365f794cfbe35db\runtime\python\python.exe"
+        ),
         AGENT_DIR / ".venv310" / "Scripts" / "python.exe",
         AGENT_DIR / ".venv" / "Scripts" / "python.exe",
         AGENT_DIR / ".venv310" / "bin" / "python",
