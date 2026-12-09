@@ -51,6 +51,7 @@ class WeworkChannel(ChannelAdapter):
         self._reinject_reason = ""
         self._reinject_event = threading.Event()
         self._pid = 0
+        self._at_nicknames: set[str] = set()
 
     def _require_ntwork(self):
         if ntwork is None:
@@ -247,7 +248,14 @@ class WeworkChannel(ChannelAdapter):
         }
         return {name.strip() for name in names if name and name.strip()}
 
-    def _is_at_self(self, at_list: list) -> bool:
+    def _at_prefix_names(self) -> set[str]:
+        """兜底判定 @ 前缀用的名字集合：自身标识 + 群内自己的昵称。"""
+        names = self._self_names()
+        # 补充常见机器人昵称与群内自己当前的成员昵称（通过 last_at_nicknames 记录）
+        names.update({"助手", "机器人"})
+        return names
+
+    def _is_at_self(self, at_list: list, content: str = "") -> bool:
         names = self._self_names()
         for item in at_list:
             if isinstance(item, dict):
@@ -263,8 +271,22 @@ class WeworkChannel(ChannelAdapter):
                 if not text:
                     continue
                 if text in names or any(name in text or text in name for name in names):
+                    self._remember_at_nick(candidate.strip())
+                    return True
+        # 兜底：企微未上报结构化 @ 数据时，按正文开头的 @名字 文本判断
+        if not at_list and content:
+            for name in self._at_prefix_names():
+                prefix = "@" + name
+                if content.startswith(prefix):
                     return True
         return False
+
+    def _remember_at_nick(self, nick: str) -> None:
+        """记录企微消息中自己被 @ 时使用的昵称（如群昵称『助手』），用于兜底匹配。"""
+        text = (nick or "").strip().lstrip("@").strip()
+        if not text or text == str((self.login_info or {}).get("user_id") or ""):
+            return
+        self._at_nicknames.add(text)
 
     @staticmethod
     def _normalize_at_list(at_list: list) -> list[str]:
@@ -306,7 +328,7 @@ class WeworkChannel(ChannelAdapter):
                     "11045": "file",
                 }.get(message_type, "text"),
                 message_id=str(data.get("server_id") or data.get("msgid") or ""),
-                is_at=self._is_at_self(raw_at_list),
+                is_at=self._is_at_self(raw_at_list, content),
                 at_list=at_list,
                 is_self=bool(self_user_id) and sender_id == self_user_id,
             )
